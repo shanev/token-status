@@ -122,8 +122,10 @@ token-status there.
 ![The usage strip in Herdr's status bar](docs/usage-strip.png)
 
 `herdr/usage-strip/` is a Herdr 2 mod: a mini bar per limit
-(`Claude 5h ▬│ 45% · wk ▬│ 69% ▲ · Fable ▬│ 63% · Codex wk 6% · Grok wk 3% · Gemini 5h Gemini 1%`),
-colored by pace, with the │ tick at the time elapsed in each window. A limit on
+(`Claude 5h ▬│ 45% · wk ▬│ 69% ▲ · Fable ▬│ 63% · Codex wk 6% · Grok wk 3% · Gemini 5h 1%`),
+colored by pace, with the │ tick at the time elapsed in each window. Limits not yet
+used in their window (such as agy's Claude/GPT pools before first use) are left
+off the strip and listed in the popup. A limit on
 track to run out before it resets turns amber, and red with ▲ once the run-out
 is within 24 hours (or 20% of a shorter window). Hover a limit for its reset and projection;
 click the strip for a details popup (Esc closes it) with Refresh and Open panel.

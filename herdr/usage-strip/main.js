@@ -11,10 +11,11 @@ const CMD = ["/bin/sh", ["-c", 'exec "$HOME/.local/bin/token-status" --json']];
 const NAMES = { claude: "Claude", codex: "Codex", grok: "Grok", gemini: "Gemini" };
 const KEY = "usage-strip.data";
 
-// "Weekly (all models)" -> "wk", "5-hour session" -> "5h", "Weekly (Fable)" -> "Fable", "5-hour (Gemini)" -> "5h Gemini"
-function short(label) {
+// "Weekly (all models)" -> "wk", "5-hour session" -> "5h", "Weekly (Fable)" -> "Fable",
+// "5-hour (Claude/GPT)" -> "5h Claude/GPT"; a scope naming the provider itself is dropped: Gemini's "5-hour (Gemini)" -> "5h"
+function short(label, provider) {
   const scoped = label.match(/\(([^)]+)\)/);
-  if (scoped && scoped[1] !== "all models") return /^5-hour/.test(label) ? `5h ${scoped[1]}` : scoped[1];
+  if (scoped && scoped[1] !== "all models" && scoped[1] !== provider) return /^5-hour/.test(label) ? `5h ${scoped[1]}` : scoped[1];
   if (/^5-hour/.test(label)) return "5h";
   if (/^Weekly/.test(label)) return "wk";
   if (/^Monthly/.test(label)) return "mo";
@@ -114,9 +115,10 @@ export default class UsageStrip extends View {
       if (!p) continue;
       const seg = h_flex().gap(10).items_center().child(div().text_color(t.foreground).child(NAMES[key]));
       if (p.error) seg.child(div().text_color(t.ansi1 ?? t.blocked).child("error"));
-      p.limits.forEach((l, i) => seg.child(
+      // The strip skips pools not yet used in their window (no reset time, 0%); the popup lists them.
+      p.limits.forEach((l, i) => (l.resets_at || l.percent) && seg.child(
         h_flex().id(`${key}-${i}`).gap(5).items_center().tooltip(describe(l))
-          .child(div().text_color(t.dim).child(short(l.label)))
+          .child(div().text_color(t.dim).child(short(l.label, NAMES[key])))
           .child(bar(l, t, 34, 5))
           .child(div().text_color(l.pace?.urgent ? (t.ansi1 ?? t.blocked) : l.pace?.hits_limit_at ? (t.ansi3 ?? t.working) : t.foreground)
             .child(`${Math.round(l.percent)}%${l.pace?.urgent ? " ▲" : ""}`))));
