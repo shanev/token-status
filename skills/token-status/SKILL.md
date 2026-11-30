@@ -1,6 +1,6 @@
 ---
 name: token-status
-description: Check Claude Code, Codex, and Grok Build plan usage, remaining allowance, reset times, and whether current usage will exhaust a limit before reset. Use for subscription usage questions, not API billing or counting tokens in text.
+description: Check Claude Code, Codex, Grok Build, and Gemini (Antigravity / agy) plan usage, remaining allowance, reset times, and whether current usage will exhaust a limit before reset. Use for subscription usage questions, not API billing or counting tokens in text.
 ---
 
 # Token status
@@ -18,6 +18,7 @@ token-status --json
 token-status --json codex
 token-status --json claude
 token-status --json grok
+token-status --json gemini
 ```
 
 Choose a single provider when requested; otherwise fetch all. If the command
@@ -60,4 +61,10 @@ For `codex not found`, explain that the installed Codex executable must be
 discoverable through PATH, common install locations, or `CODEX_BIN` set to
 its executable path. For authentication failures, direct the user to the
 provider's own sign-in flow. Never display credential files or access tokens.
-The CLI uses existing provider logins and may refresh an expired Grok login.
+The CLI uses existing provider logins and may refresh an expired Grok or agy login.
+
+Gemini usage comes from the Antigravity CLI (`agy`) login. Its limits are
+per model pool: `5-hour (Gemini)` for Gemini models, and weekly and 5-hour
+pools such as `(Claude/GPT)` for third-party models served through agy. A
+pool with `percent` 0 and null `resets_at` has not been used in its current
+window yet; its window starts on first use.

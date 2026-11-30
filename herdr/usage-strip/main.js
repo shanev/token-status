@@ -1,4 +1,4 @@
-// usage-strip: Claude / Codex / Grok plan usage as mini bars, from `token-status --json`.
+// usage-strip: Claude / Codex / Grok / Gemini plan usage as mini bars, from `token-status --json`.
 // Click it for details. https://github.com/shanev/token-status
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -8,13 +8,13 @@ import { exec, run, theme, props, shared, setShared, openOverlay, closeOverlay }
 const MACHINE = null;
 const REFRESH_MS = 5 * 60 * 1000;
 const CMD = ["/bin/sh", ["-c", 'exec "$HOME/.local/bin/token-status" --json']];
-const NAMES = { claude: "Claude", codex: "Codex", grok: "Grok" };
+const NAMES = { claude: "Claude", codex: "Codex", grok: "Grok", gemini: "Gemini" };
 const KEY = "usage-strip.data";
 
-// "Weekly (all models)" -> "wk", "5-hour session" -> "5h", "Weekly (Fable)" -> "Fable"
+// "Weekly (all models)" -> "wk", "5-hour session" -> "5h", "Weekly (Fable)" -> "Fable", "5-hour (Gemini)" -> "5h Gemini"
 function short(label) {
   const scoped = label.match(/\(([^)]+)\)/);
-  if (scoped && scoped[1] !== "all models") return scoped[1];
+  if (scoped && scoped[1] !== "all models") return /^5-hour/.test(label) ? `5h ${scoped[1]}` : scoped[1];
   if (/^5-hour/.test(label)) return "5h";
   if (/^Weekly/.test(label)) return "wk";
   if (/^Monthly/.test(label)) return "mo";

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""token-status: live plan-usage bars for Claude, Codex and Grok in a terminal pane.
+"""token-status: live plan-usage bars for Claude, Codex, Grok and Gemini in a terminal pane.
 
-Usage: token-status [claude|codex|grok|all] [interval_seconds]
-       token-status --json [claude|codex|grok|all]     print once as JSON and exit
+Usage: token-status [claude|codex|grok|gemini|all] [interval_seconds]
+       token-status --json [claude|codex|grok|gemini|all]     print once as JSON and exit
 
 Reads each tool's own login on this machine:
   claude  ~/.claude/.credentials.json  -> api.anthropic.com/api/oauth/usage (what Claude Code's /usage reads)
   codex   `codex app-server`           -> account/rateLimits/read (what Codex's /status reads)
   grok    ~/.grok/auth.json            -> cli-chat-proxy.grok.com/v1/billing (what Grok's /usage reads)
+  gemini  ~/.gemini/antigravity-cli/   -> cloudcode-pa retrieveUserQuotaSummary + fetchAvailableModels (what agy reads)
 None of these endpoints are documented public APIs; they can change without notice.
 
 Pace: the bar's │ marks how much of the window has passed. Used left of it = under budget.
@@ -16,7 +17,7 @@ import json, os, shutil, subprocess, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
 HOME = os.path.expanduser("~")
-DEFAULT_INTERVAL = {"claude": 300, "codex": 120, "grok": 120, "all": 300}
+DEFAULT_INTERVAL = {"claude": 300, "codex": 120, "grok": 120, "gemini": 120, "all": 300}
 HOUR, DAY = 3600, 86400
 
 
@@ -196,7 +197,74 @@ def grok():
             "note": f"of which {split}" if split else ""}
 
 
-PROVIDERS = {"claude": ("Claude", claude), "codex": ("Codex", codex), "grok": ("Grok", grok)}
+AGY_HOME = os.environ.get("AGY_HOME", os.path.join(HOME, ".gemini", "antigravity-cli"))
+CLOUDCODE = "https://daily-cloudcode-pa.googleapis.com/v1internal:"  # the host agy itself calls
+
+
+def _agy_token():
+    t = json.load(open(os.path.join(AGY_HOME, "antigravity-oauth-token"))).get("token") or {}
+    if not t.get("access_token"):
+        raise RuntimeError("not signed in to agy")
+    return t["access_token"], to_dt(t["expiry"]) if t.get("expiry") else None
+
+
+def _agy_refresh():
+    """`agy models` renews an expired login with the stored refresh token (no model call)."""
+    exe = shutil.which("agy") or shutil.which("agy", path=os.path.join(HOME, ".local", "bin"))
+    if exe:
+        subprocess.run([exe, "models"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=60)
+
+
+def _cloudcode(method, body, tok):
+    req = urllib.request.Request(CLOUDCODE + method, data=json.dumps(body).encode(), headers={
+        "Authorization": f"Bearer {tok}", "Content-Type": "application/json", "Accept": "application/json",
+        "User-Agent": "antigravity"})  # Python's default User-Agent is refused
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)
+
+
+def gemini():
+    tok, exp = _agy_token()
+    if exp and exp <= datetime.now(timezone.utc) + timedelta(seconds=60):
+        _agy_refresh(); tok, _ = _agy_token()
+    try:
+        summary = _cloudcode("retrieveUserQuotaSummary", {}, tok)
+    except urllib.error.HTTPError as e:
+        if e.code != 401:
+            raise
+        _agy_refresh(); tok, _ = _agy_token()
+        summary = _cloudcode("retrieveUserQuotaSummary", {}, tok)
+    windows = {"5h": ("5-hour", 5 * HOUR), "weekly": ("Weekly", 7 * DAY), "daily": ("Daily", DAY)}
+    out = []
+    # Gemini models are not in the summary; each carries its own quotaInfo, and models in one
+    # pool report the same fraction and reset. Their window is 5 hours from first use.
+    models = _cloudcode("fetchAvailableModels", {}, tok).get("models") or {}
+    pools = {}
+    for mid, m in models.items():
+        q = m.get("quotaInfo") or {}
+        if m.get("modelProvider") == "MODEL_PROVIDER_GOOGLE" and "remainingFraction" in q and q.get("resetTime"):
+            pools.setdefault((q["remainingFraction"], q["resetTime"]), []).append(m.get("displayName") or mid)
+    for (frac, reset), names in sorted(pools.items(), key=lambda kv: kv[0][1]):
+        name = "Gemini" if len(pools) == 1 else ", ".join(sorted(set(names))[:2]) + ("…" if len(set(names)) > 2 else "")
+        out.append(limit(f"5-hour ({name})", round((1 - frac) * 100, 2), reset, 5 * HOUR))
+    # Shared pools for third-party models (Claude, GPT-OSS), each with weekly and 5-hour buckets.
+    for g in summary.get("groups") or []:
+        group = (g.get("displayName") or "other").removesuffix(" models").replace(" and ", "/")
+        for b in g.get("buckets") or []:
+            win, secs = windows.get(b.get("window"), (b.get("window") or "Usage", None))
+            out.append(limit(f"{win} ({group})", round((1 - float(b.get("remainingFraction", 1))) * 100, 2),
+                             b.get("resetTime"), secs))
+    try:
+        lca = _cloudcode("loadCodeAssist", {"metadata": {"ideType": "ANTIGRAVITY"}}, tok)
+        tier = (lca.get("paidTier") or lca.get("currentTier") or {}).get("name")
+    except Exception:
+        tier = None
+    return {"limits": out, "note": f"Plan: {tier}" if tier else ""}
+
+
+PROVIDERS = {"claude": ("Claude", claude), "codex": ("Codex", codex), "grok": ("Grok", grok),
+             "gemini": ("Gemini", gemini)}
 
 
 def fetch(which):
@@ -236,7 +304,7 @@ def render(name, data):
     for l in data["limits"]:
         reset = to_dt(l["resets_at"])
         p = l["pace"] or {}
-        out.append(f"  {l['label']}  {GRAY}↻ {when(reset) if reset else '?'}{RESET}")
+        out.append(f"  {l['label']}  {GRAY}↻ {when(reset) if reset else 'not started' if not l['percent'] else '?'}{RESET}")
         out.append(f"  {bar(l['percent'], p.get('elapsed_pct'))}")
         if p.get("urgent"):
             out.append(f"  \033[31m▲ at this pace, limit in {when(to_dt(p['hits_limit_at']))}{RESET}")

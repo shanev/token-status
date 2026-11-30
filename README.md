@@ -1,6 +1,6 @@
 # token-status
 
-Live plan-usage bars for **Claude Code**, **Codex** and **Grok Build** in a terminal pane.
+Live plan-usage bars for **Claude Code**, **Codex**, **Grok Build** and **Gemini** (via the Antigravity CLI, `agy`) in a terminal pane.
 
 ```
 Claude
@@ -21,9 +21,9 @@ One Python 3 file, standard library only.
 ## Use
 
 ```sh
-token-status            # all three, stacked
-token-status claude     # or codex / grok
-token-status all 120    # refresh every 120 s (default: 300 for all/claude, 120 for codex/grok)
+token-status            # all four, stacked
+token-status claude     # or codex / grok / gemini
+token-status all 120    # refresh every 120 s (default: 300 for all/claude, 120 for codex/grok/gemini)
 ```
 
 The `│` on each bar marks how much of that limit's window has passed: usage to
@@ -87,8 +87,14 @@ anywhere other than the provider's own server.
 | Claude | `~/.claude/.credentials.json` | `api.anthropic.com/api/oauth/usage` (Claude Code's `/usage`) |
 | Codex | the installed `codex` CLI | `codex app-server` → `account/rateLimits/read` (Codex's `/status`) |
 | Grok | `~/.grok/auth.json` | `cli-chat-proxy.grok.com/v1/billing` (Grok's `/usage`); an expired token is renewed with `grok models`, which makes no model call |
+| Gemini | `~/.gemini/antigravity-cli/antigravity-oauth-token` (agy's login) | `daily-cloudcode-pa.googleapis.com` `retrieveUserQuotaSummary` and `fetchAvailableModels` (the quota calls agy itself makes); an expired token is renewed with `agy models`, which makes no model call |
 
 None of these are documented public APIs, so they can change without notice.
+
+Gemini shows the 5-hour pool shared by the Gemini models (its window starts at
+first use, so it has no reset time until then), plus the weekly and 5-hour
+pools agy shares across its third-party models (Claude, GPT-OSS). Set
+`AGY_HOME` if agy's state lives somewhere other than `~/.gemini/antigravity-cli`.
 
 Codex discovery uses `PATH` first, then common per-user, npm, system, and
 Homebrew install directories on macOS and Linux. This also works when a GUI
@@ -116,7 +122,7 @@ token-status there.
 ![The usage strip in Herdr's status bar](docs/usage-strip.png)
 
 `herdr/usage-strip/` is a Herdr 2 mod: a mini bar per limit
-(`Claude 5h ▬│ 45% · wk ▬│ 69% ▲ · Fable ▬│ 63% · Codex wk 6% · Grok wk 3%`),
+(`Claude 5h ▬│ 45% · wk ▬│ 69% ▲ · Fable ▬│ 63% · Codex wk 6% · Grok wk 3% · Gemini 5h Gemini 1%`),
 colored by pace, with the │ tick at the time elapsed in each window. A limit on
 track to run out before it resets turns amber, and red with ▲ once the run-out
 is within 24 hours (or 20% of a shorter window). Hover a limit for its reset and projection;
