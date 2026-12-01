@@ -61,7 +61,7 @@ For `codex not found`, explain that the installed Codex executable must be
 discoverable through PATH, common install locations, or `CODEX_BIN` set to
 its executable path. For authentication failures, direct the user to the
 provider's own sign-in flow. Never display credential files or access tokens.
-The CLI uses existing provider logins and may refresh an expired Grok or agy login.
+The CLI uses existing provider logins and may refresh an expired agy login (or, on Grok Build 1, an expired Grok login).
 
 Gemini usage comes from the Antigravity CLI (`agy`) login. Its limits are
 per model pool: `5-hour (Gemini)` for Gemini models, and weekly and 5-hour

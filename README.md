@@ -86,7 +86,7 @@ anywhere other than the provider's own server.
 |---|---|---|
 | Claude | `~/.claude/.credentials.json` | `api.anthropic.com/api/oauth/usage` (Claude Code's `/usage`) |
 | Codex | the installed `codex` CLI | `codex app-server` → `account/rateLimits/read` (Codex's `/status`) |
-| Grok | `~/.grok/auth.json` | `cli-chat-proxy.grok.com/v1/billing` (Grok's `/usage`); an expired token is renewed with `grok models`, which makes no model call |
+| Grok | the installed `grok` CLI | Grok Build 2: `grok usage --json` (Grok's `/usage`). Grok Build 1: the xAI login in `~/.grok/auth.json` → `cli-chat-proxy.grok.com/v1/billing`, renewed with `grok models` when expired |
 | Gemini | `~/.gemini/antigravity-cli/antigravity-oauth-token` (agy's login) | `daily-cloudcode-pa.googleapis.com` `retrieveUserQuotaSummary` and `fetchAvailableModels` (the quota calls agy itself makes); an expired token is renewed with `agy models`, which makes no model call |
 
 None of these are documented public APIs, so they can change without notice.

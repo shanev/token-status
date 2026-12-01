@@ -7,7 +7,7 @@ Usage: token-status [claude|codex|grok|gemini|all] [interval_seconds]
 Reads each tool's own login on this machine:
   claude  ~/.claude/.credentials.json  -> api.anthropic.com/api/oauth/usage (what Claude Code's /usage reads)
   codex   `codex app-server`           -> account/rateLimits/read (what Codex's /status reads)
-  grok    ~/.grok/auth.json            -> cli-chat-proxy.grok.com/v1/billing (what Grok's /usage reads)
+  grok    `grok usage --json` (Grok Build 2); Grok Build 1: ~/.grok/auth.json -> cli-chat-proxy.grok.com/v1/billing
   gemini  ~/.gemini/antigravity-cli/   -> cloudcode-pa retrieveUserQuotaSummary + fetchAvailableModels (what agy reads)
 None of these endpoints are documented public APIs; they can change without notice.
 
@@ -154,28 +154,62 @@ GROK_HOME = os.environ.get("GROK_HOME", os.path.join(HOME, ".grok"))
 
 
 def _grok_token():
-    """auth.json maps '<issuer>::<client>' to OIDC sessions; use the one expiring last."""
+    """auth.json maps '<issuer>::<client>' to OIDC sessions; use the xAI one expiring last.
+    Grok Build 2 also keeps a Cursor session ('cursor::session') there, which xAI's billing refuses."""
     best = None
-    for v in json.load(open(os.path.join(GROK_HOME, "auth.json"))).values():
-        if isinstance(v, dict) and v.get("key"):
+    for k, v in json.load(open(os.path.join(GROK_HOME, "auth.json"))).items():
+        if isinstance(v, dict) and v.get("key") and "x.ai" in (v.get("oidc_issuer") or k):
             exp = v.get("expires_at") or ""
             if best is None or exp > best[1]:
                 best = (v["key"], exp)
     if best is None:
-        raise RuntimeError("not signed in to grok")
+        raise RuntimeError("not signed in to grok with an xAI account")
     return best[0], to_dt(best[1]) if best[1] else None
 
 
 def _grok_refresh():
-    """`grok models` signs in with the stored refresh token (no model call) and rewrites auth.json."""
-    exe = os.path.join(GROK_HOME, "bin", "grok")
-    exe = exe if os.path.exists(exe) else shutil.which("grok")
+    """Grok Build 1's `grok models` signs in with the stored refresh token (no model call) and rewrites auth.json."""
+    exe = _grok_exe()
     if exe:
         subprocess.run([exe, "models"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=30)
 
 
+def _grok_exe():
+    exe = os.path.join(GROK_HOME, "bin", "grok")
+    return exe if os.path.exists(exe) else shutil.which("grok")
+
+
+def _grok_cli():
+    """Grok Build 2's own `grok usage --json` (what its /usage shows); signs in by itself."""
+    exe = _grok_exe()
+    if not exe:
+        return None
+    r = subprocess.run([exe, "usage", "--json"], stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, timeout=60)
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        return None  # Grok Build 1 has no `usage` command
+    if d.get("status") != "ok":
+        raise RuntimeError(d.get("error") or d.get("message") or f"grok usage: {d.get('status')}")
+    period = d.get("period") or "weekly"
+    window = {"weekly": 7 * DAY, "monthly": 30 * DAY, "daily": DAY}.get(period)
+    payg = d.get("payAsYouGo") or {}
+    note = " · ".join(x for x in (
+        f"Plan: {d['plan']}" if d.get("plan") else "",
+        f"pay-as-you-go: {payg['mode']}, ${payg.get('usedCents', 0) / 100:.2f} used" if payg.get("mode") else "") if x)
+    return {"limits": [limit(period.capitalize(), round(d.get("usedPercent") or 0, 2), d.get("resetsAt"), window)],
+            "note": note}
+
+
 def grok():
+    out = _grok_cli()
+    return out if out is not None else _grok_billing()
+
+
+def _grok_billing():
+    """Grok Build 1: ask the billing endpoint directly with the stored login."""
     tok, exp = _grok_token()
     if exp and exp <= datetime.now(timezone.utc):
         _grok_refresh(); tok, _ = _grok_token()
