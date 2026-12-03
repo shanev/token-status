@@ -141,8 +141,21 @@ where token-status is installed, or leave it `null` for the machine running Herd
 
 Herdr's own layouts are read-only, so show the strip from a layout of your own:
 `herdr-app do layout.clone '{"name":"main","as":"main-usage"}'`, then in
-`~/.config/herdr-app/layouts/main-usage.json` replace the work column's
-`status` block with a row holding it and the strip:
+`~/.config/herdr-app/layouts/main-usage.json` give the work column's empty
+`work-bottom` row (Herdr 0.1.19+) the strip:
+
+```json
+{ "id": "work-bottom", "type": "row", "size": { "px": 28 }, "children": [
+  { "id": "usage", "type": "block", "size": { "weight": 1 },
+    "content": { "mod": "usage-strip", "props": { "bare": true } } } ] }
+```
+
+`bare` drops the strip's own background and top border so it sits in the
+window chrome under the panes. Pick `main-usage` under View › Layout. A layout
+cloned from an older Herdr's `main` keeps that version's look; clone again
+after an update that redesigns `main`.
+
+On Herdr 0.1.18 and older, put it in the status row instead, without `bare`:
 
 ```json
 { "type": "row", "id": "statusbar", "size": { "px": 28 }, "children": [
@@ -150,7 +163,7 @@ Herdr's own layouts are read-only, so show the strip from a layout of your own:
   { "type": "block", "id": "usage", "size": { "weight": 2 }, "content": { "mod": "usage-strip" } } ] }
 ```
 
-The strip right-aligns itself. To drop the status bar's command-palette hint,
+The strip right-aligns itself. On 0.1.18 and older, to drop the status bar's command-palette hint,
 `herdr-app do mod.clone '{"name":"workspace-status","as":"workspace-status-lite"}'`,
 delete the last two `.child(...)` lines of its `render()` (the spacer and the
 hint), and point the `status` block at `workspace-status-lite`.

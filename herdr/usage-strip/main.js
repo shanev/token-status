@@ -65,6 +65,7 @@ function bar(l, t, w, h) {
 export default class UsageStrip extends View {
   init(_props, cx) {
     this.detail = Boolean(props()?.detail);
+    this.bare = Boolean(props()?.bare);
     this.loading = false;
     this.error = null;
     if (!this.detail) {
@@ -101,9 +102,11 @@ export default class UsageStrip extends View {
   renderStrip() {
     const t = theme();
     const data = shared(KEY);
-    const row = h_flex().id("usage-strip").size_full().px(14).gap(18).items_center().justify_end()
-      .bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
-      .hover((s) => s.bg(t.hover))
+    // props.bare: no background or top border, for layouts whose bottom row is already chrome (Herdr 0.1.19+ main).
+    let row = h_flex().id("usage-strip").size_full().px(14).gap(18).items_center().justify_end()
+      .text_size(11.8).text_color(t.muted);
+    if (!this.bare) row = row.bg(t.chrome).border_t(1).border_color(t.border).hover((s) => s.bg(t.hover));
+    row = row
       .on_click(() => openOverlay({ mod: "usage-strip", props: { detail: true }, kind: "popup", width: 440, height: 360, at: "pointer" }));
     if (!data) {
       return row.child(this.error ? div().text_color(t.ansi1 ?? t.blocked).truncate().child(`usage: ${this.error}`)
