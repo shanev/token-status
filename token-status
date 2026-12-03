@@ -89,15 +89,15 @@ def claude():
     return {"limits": out, "note": f"Extra usage: {'on' if extra.get('is_enabled') else 'off'}" if extra else ""}
 
 
-def find_codex():
-    """Respect PATH, with portable fallbacks for apps launched outside a shell."""
-    override = os.environ.get("CODEX_BIN")
+def find_exe(name, env_var):
+    """Respect $<env_var>, then PATH, with portable fallbacks for apps launched outside a shell."""
+    override = os.environ.get(env_var)
     if override:
         exe = shutil.which(os.path.expanduser(override))
         if not exe:
-            raise RuntimeError("CODEX_BIN does not point to an executable")
+            raise RuntimeError(f"{env_var} does not point to an executable")
         return exe
-    exe = shutil.which("codex")
+    exe = shutil.which(name)
     if exe:
         return exe
     # User installs, npm's configured prefix, and system/Homebrew installs.
@@ -105,11 +105,11 @@ def find_codex():
     if os.environ.get("NPM_CONFIG_PREFIX"):
         dirs.append(os.path.join(os.path.expanduser(os.environ["NPM_CONFIG_PREFIX"]), "bin"))
     dirs.extend(("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/home/linuxbrew/.linuxbrew/bin"))
-    return shutil.which("codex", path=os.pathsep.join(dirs))
+    return shutil.which(name, path=os.pathsep.join(dirs))
 
 
 def codex():
-    exe = find_codex()
+    exe = find_exe("codex", "CODEX_BIN")
     if not exe:
         raise RuntimeError("codex not found; add it to PATH or set CODEX_BIN to its executable path")
     msgs = [
@@ -177,7 +177,7 @@ def _grok_refresh():
 
 def _grok_exe():
     exe = os.path.join(GROK_HOME, "bin", "grok")
-    return exe if os.path.exists(exe) else shutil.which("grok")
+    return exe if os.path.exists(exe) and not os.environ.get("GROK_BIN") else find_exe("grok", "GROK_BIN")
 
 
 def _grok_cli():
@@ -244,10 +244,11 @@ def _agy_token():
 
 def _agy_refresh():
     """`agy models` renews an expired login with the stored refresh token (no model call)."""
-    exe = shutil.which("agy") or shutil.which("agy", path=os.path.join(HOME, ".local", "bin"))
-    if exe:
-        subprocess.run([exe, "models"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, timeout=60)
+    exe = find_exe("agy", "AGY_BIN")
+    if not exe:
+        raise RuntimeError("agy login expired and agy was not found to renew it; add it to PATH or set AGY_BIN")
+    subprocess.run([exe, "models"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=60)
 
 
 def _cloudcode(method, body, tok):

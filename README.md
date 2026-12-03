@@ -49,8 +49,18 @@ The script restarts itself when its file changes, so edits show up in running pa
 
 ```sh
 git clone https://github.com/shanev/token-status
-ln -s "$PWD/token-status/token-status" ~/.local/bin/token-status
+cd token-status && ./install.sh
 ```
+
+This links `token-status` into `~/.local/bin`. If [Herdr](https://herdr.dev) is
+installed, it also adds the [usage strip](#herdr-usage-strip-mod) and a
+`main-usage` layout that shows it; pick that layout under View › Layout. To
+update, run `git pull && ./install.sh`. Run `./install.sh` again after a Herdr
+update that changes the `main` layout. Options: `--no-herdr` (CLI only),
+`--machine NAME` (see below), `--bin-dir DIR`.
+
+Then sign in to the tools you use (Claude Code, Codex, Grok Build, agy) with
+their own sign-in. A provider you don't use just shows an error.
 
 ## Agent skill
 
@@ -96,12 +106,12 @@ first use, so it has no reset time until then), plus the weekly and 5-hour
 pools agy shares across its third-party models (Claude, GPT-OSS). Set
 `AGY_HOME` if agy's state lives somewhere other than `~/.gemini/antigravity-cli`.
 
-Codex discovery uses `PATH` first, then common per-user, npm, system, and
-Homebrew install directories on macOS and Linux. This also works when a GUI
-app starts token-status with a minimal `PATH`. For other install locations
-(including version-manager installs), set `CODEX_BIN` to the full executable
-path in the environment that launches token-status. `CODEX_BIN` takes
-precedence over automatic discovery.
+Codex, agy and Grok are found on `PATH` first, then in common per-user, npm,
+system, and Homebrew install directories on macOS and Linux, so this also works
+when a GUI app such as Herdr starts token-status with a minimal `PATH`. For
+other install locations (including version-manager installs), set `CODEX_BIN`,
+`AGY_BIN` or `GROK_BIN` to the full executable path in the environment that
+launches token-status; it takes precedence over automatic discovery.
 
 ## Herdr
 
@@ -131,17 +141,29 @@ is within 24 hours (or 20% of a shorter window). Hover a limit for its reset and
 click the strip for a details popup (Esc closes it) with Refresh and Open panel.
 It runs `token-status --json` every 5 minutes.
 
+`./install.sh` installs it. By default the strip runs token-status on the
+machine running Herdr. If your tools are signed in on another machine, give its
+name from `hc machine ls`: `./install.sh --machine NAME` (`--machine local` switches
+back). Later runs keep the machine you chose.
+
+Herdr's own layouts are read-only, so the installer writes
+`~/.config/herdr-app/layouts/main-usage.json`: Herdr's current `main` with the
+strip in the row under the panes, which grows from 8 to 28 px. Rerunning it rebuilds
+that layout from Herdr's latest `main`; if you changed it by hand, the old file is
+kept beside it as a dated `.bak`.
+
+<details>
+<summary>By hand</summary>
+
 ```sh
 cp -r herdr/usage-strip ~/.config/herdr-app/mods/
 herdr-app check ~/.config/herdr-app/mods/usage-strip
+herdr-app do layout.clone '{"name":"main","as":"main-usage"}'
 ```
 
-Set `MACHINE` at the top of `main.js` to the machine name (from `hc machine ls`)
-where token-status is installed, or leave it `null` for the machine running Herdr.
-
-Herdr's own layouts are read-only, so show the strip from a layout of your own:
-`herdr-app do layout.clone '{"name":"main","as":"main-usage"}'`, then in
-`~/.config/herdr-app/layouts/main-usage.json` give the work column's empty
+Set `MACHINE` at the top of the copied `main.js` to a name from `hc machine ls`,
+or leave it `null` for the machine running Herdr. In
+`~/.config/herdr-app/layouts/main-usage.json`, give the work column's empty
 `work-bottom` row (Herdr 0.1.19+) the strip:
 
 ```json
@@ -151,11 +173,8 @@ Herdr's own layouts are read-only, so show the strip from a layout of your own:
 ```
 
 `bare` drops the strip's own background and top border so it sits in the
-window chrome under the panes. Pick `main-usage` under View › Layout. A layout
-cloned from an older Herdr's `main` keeps that version's look; clone again
-after an update that redesigns `main`.
-
-On Herdr 0.1.18 and older, put it in the status row instead, without `bare`:
+window chrome under the panes. On Herdr 0.1.18 and older, put it in the status
+row instead, without `bare`:
 
 ```json
 { "type": "row", "id": "statusbar", "size": { "px": 28 }, "children": [
@@ -167,3 +186,5 @@ The strip right-aligns itself. On 0.1.18 and older, to drop the status bar's com
 `herdr-app do mod.clone '{"name":"workspace-status","as":"workspace-status-lite"}'`,
 delete the last two `.child(...)` lines of its `render()` (the spacer and the
 hint), and point the `status` block at `workspace-status-lite`.
+
+</details>
