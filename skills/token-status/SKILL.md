@@ -63,8 +63,8 @@ its executable path. For authentication failures, direct the user to the
 provider's own sign-in flow. Never display credential files or access tokens.
 The CLI uses existing provider logins and may refresh an expired agy login (or, on Grok Build 1, an expired Grok login).
 
-Gemini usage comes from the Antigravity CLI (`agy`) login. Its limits are
-per model pool: `5-hour (Gemini)` for Gemini models, and weekly and 5-hour
-pools such as `(Claude/GPT)` for third-party models served through agy. A
-pool with `percent` 0 and null `resets_at` has not been used in its current
-window yet; its window starts on first use.
+Gemini usage comes from the Antigravity CLI (`agy`). Its limits are per
+model group, each with a weekly and a 5-hour limit: `(Gemini)` for Gemini
+models, and groups such as `(Claude/GPT)` for third-party models served
+through agy. A limit with `percent` 0 and null `resets_at` has not been used
+in its current window yet; its window starts on first use.

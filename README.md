@@ -97,14 +97,16 @@ anywhere other than the provider's own server.
 | Claude | `~/.claude/.credentials.json` | `api.anthropic.com/api/oauth/usage` (Claude Code's `/usage`) |
 | Codex | the installed `codex` CLI | `codex app-server` → `account/rateLimits/read` (Codex's `/status`) |
 | Grok | the installed `grok` CLI | Grok Build 2: `grok usage --json` (Grok's `/usage`). Grok Build 1: the xAI login in `~/.grok/auth.json` → `cli-chat-proxy.grok.com/v1/billing`, renewed with `grok models` when expired |
-| Gemini | `~/.gemini/antigravity-cli/antigravity-oauth-token` (agy's login) | `daily-cloudcode-pa.googleapis.com` `retrieveUserQuotaSummary` and `fetchAvailableModels` (the quota calls agy itself makes); an expired token is renewed with `agy models`, which makes no model call |
+| Gemini | the installed `agy` CLI | `agy -p /usage --output-format json` (agy's `/usage`), which makes no model call. Without it: agy's login in `~/.gemini/antigravity-cli/` → `daily-cloudcode-pa.googleapis.com` quota calls, renewed with `agy models` when expired |
 
 None of these are documented public APIs, so they can change without notice.
 
-Gemini shows the 5-hour pool shared by the Gemini models (its window starts at
-first use, so it has no reset time until then), plus the weekly and 5-hour
-pools agy shares across its third-party models (Claude, GPT-OSS). Set
-`AGY_HOME` if agy's state lives somewhere other than `~/.gemini/antigravity-cli`.
+Gemini shows each of agy's model groups with its weekly and 5-hour limits:
+Gemini models, and the third-party models agy serves (Claude, GPT-OSS). A
+group's window starts at first use, so it has no reset time until then. If
+agy's print mode isn't available, token-status asks Google's quota API, which
+gives only the tighter of the two Gemini limits. Set `AGY_HOME` if agy's state
+lives somewhere other than `~/.gemini/antigravity-cli`.
 
 Codex, agy and Grok are found on `PATH` first, then in common per-user, npm,
 system, and Homebrew install directories on macOS and Linux, so this also works

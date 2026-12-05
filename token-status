@@ -8,7 +8,7 @@ Reads each tool's own login on this machine:
   claude  ~/.claude/.credentials.json  -> api.anthropic.com/api/oauth/usage (what Claude Code's /usage reads)
   codex   `codex app-server`           -> account/rateLimits/read (what Codex's /status reads)
   grok    `grok usage --json` (Grok Build 2); Grok Build 1: ~/.grok/auth.json -> cli-chat-proxy.grok.com/v1/billing
-  gemini  ~/.gemini/antigravity-cli/   -> cloudcode-pa retrieveUserQuotaSummary + fetchAvailableModels (what agy reads)
+  gemini  `agy -p /usage --output-format json` (agy's /usage); without it, agy's login -> cloudcode-pa quota API
 None of these endpoints are documented public APIs; they can change without notice.
 
 Pace: the bar's │ marks how much of the window has passed. Used left of it = under budget.
@@ -259,7 +259,65 @@ def _cloudcode(method, body, tok):
         return json.load(r)
 
 
+def _agy_group(name):
+    """'Gemini Models' -> 'Gemini', 'Claude and GPT models' -> 'Claude/GPT'."""
+    name = name or "other"
+    for suffix in (" Models", " models"):
+        name = name.removesuffix(suffix)
+    return name.replace(" and ", "/")
+
+
+AGY_WINDOWS = {"5h": ("5-hour", 5 * HOUR), "weekly": ("Weekly", 7 * DAY), "daily": ("Daily", DAY)}
+
+
+def _agy_limits(groups, name_key, frac_key, reset_key):
+    out = []
+    for g in groups:
+        group = _agy_group(g.get(name_key))
+        # 5-hour before weekly, as for Claude.
+        for b in sorted(g.get("buckets") or [], key=lambda b: AGY_WINDOWS.get(b.get("window"), ("", 0))[1]):
+            win, secs = AGY_WINDOWS.get(b.get("window"), (b.get("window") or "Usage", None))
+            reset = b.get(reset_key)
+            if reset and reset.startswith("1970-"):  # not started yet
+                reset = None
+            out.append(limit(f"{win} ({group})", round((1 - float(b.get(frac_key, 1))) * 100, 2), reset, secs))
+    return out
+
+
+def _agy_cli():
+    """agy's own /usage, from print mode: every model group with weekly and 5-hour limits; no model call."""
+    exe = find_exe("agy", "AGY_BIN")
+    if not exe:
+        return None
+    r = subprocess.run([exe, "-p", "/usage", "--output-format", "json", "--print-timeout", "40s"], cwd=HOME,
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    try:
+        data = json.loads(r.stdout)["command"]["data"]
+    except (ValueError, KeyError, TypeError):
+        return None  # an agy without print-mode /usage
+    return _agy_limits(data.get("groups") or [], "name", "remaining_fraction", "reset_time")
+
+
+def _agy_plan():
+    try:
+        tok, _ = _agy_token()
+        lca = _cloudcode("loadCodeAssist", {"metadata": {"ideType": "ANTIGRAVITY"}}, tok)
+        return (lca.get("paidTier") or lca.get("currentTier") or {}).get("name")
+    except Exception:
+        return None
+
+
 def gemini():
+    out = _agy_cli()
+    if out is None:
+        out = _gemini_api()
+    tier = _agy_plan()
+    return {"limits": out, "note": f"Plan: {tier}" if tier else ""}
+
+
+def _gemini_api():
+    """Without agy's print-mode /usage: ask Google's quota API directly. It reports the third-party pools,
+    but for Gemini models only whichever of their weekly and 5-hour limits is tighter, per model."""
     tok, exp = _agy_token()
     if exp and exp <= datetime.now(timezone.utc) + timedelta(seconds=60):
         _agy_refresh(); tok, _ = _agy_token()
@@ -270,10 +328,9 @@ def gemini():
             raise
         _agy_refresh(); tok, _ = _agy_token()
         summary = _cloudcode("retrieveUserQuotaSummary", {}, tok)
-    windows = {"5h": ("5-hour", 5 * HOUR), "weekly": ("Weekly", 7 * DAY), "daily": ("Daily", DAY)}
     out = []
-    # Gemini models are not in the summary; each carries its own quotaInfo, and models in one
-    # pool report the same fraction and reset. Their window is 5 hours from first use.
+    # Gemini models are not in the summary; each carries its own quotaInfo: the tighter of the Gemini
+    # weekly and 5-hour limits, with that limit's reset. A reset more than 5 hours away is the weekly one.
     models = _cloudcode("fetchAvailableModels", {}, tok).get("models") or {}
     pools = {}
     for mid, m in models.items():
@@ -282,20 +339,11 @@ def gemini():
             pools.setdefault((q["remainingFraction"], q["resetTime"]), []).append(m.get("displayName") or mid)
     for (frac, reset), names in sorted(pools.items(), key=lambda kv: kv[0][1]):
         name = "Gemini" if len(pools) == 1 else ", ".join(sorted(set(names))[:2]) + ("…" if len(set(names)) > 2 else "")
-        out.append(limit(f"5-hour ({name})", round((1 - frac) * 100, 2), reset, 5 * HOUR))
+        weekly = (to_dt(reset) - datetime.now(timezone.utc)).total_seconds() > 5 * HOUR
+        out.append(limit(f"{'Weekly' if weekly else '5-hour'} ({name})", round((1 - frac) * 100, 2), reset,
+                         7 * DAY if weekly else 5 * HOUR))
     # Shared pools for third-party models (Claude, GPT-OSS), each with weekly and 5-hour buckets.
-    for g in summary.get("groups") or []:
-        group = (g.get("displayName") or "other").removesuffix(" models").replace(" and ", "/")
-        for b in g.get("buckets") or []:
-            win, secs = windows.get(b.get("window"), (b.get("window") or "Usage", None))
-            out.append(limit(f"{win} ({group})", round((1 - float(b.get("remainingFraction", 1))) * 100, 2),
-                             b.get("resetTime"), secs))
-    try:
-        lca = _cloudcode("loadCodeAssist", {"metadata": {"ideType": "ANTIGRAVITY"}}, tok)
-        tier = (lca.get("paidTier") or lca.get("currentTier") or {}).get("name")
-    except Exception:
-        tier = None
-    return {"limits": out, "note": f"Plan: {tier}" if tier else ""}
+    return out + _agy_limits(summary.get("groups") or [], "displayName", "remainingFraction", "resetTime")
 
 
 PROVIDERS = {"claude": ("Claude", claude), "codex": ("Codex", codex), "grok": ("Grok", grok),
